@@ -4,6 +4,7 @@ SPDX - License - Identifier: LGPL - 3.0 - or -later
 Auteurs : Gabriel C. Ullmann, Fabio Petrillo, 2025
 """
 import numbers
+import os
 import requests
 from logger import Logger
 from commands.write_payment import create_payment, update_status_to_paid
@@ -41,8 +42,7 @@ def process_payment(payment_id, credit_card_data):
         "payment_id": update_result["payment_id"],
         "is_paid": update_result["is_paid"]
     }
-    # TODO: appelez la méthode correctement
-    update_order(0, False)
+    update_order(update_result["order_id"], update_result["is_paid"])
 
     return result
     
@@ -54,4 +54,19 @@ def _process_credit_card_payment(payment_data):
 
 def update_order(order_id, is_paid):
     """ Trigger order update once it is paid"""
-    pass
+    api_gateway_base_url = os.getenv("API_GATEWAY_BASE_URL", "http://api_gateway:8080")
+    url = f"{api_gateway_base_url.rstrip('/')}/store-manager-api/orders"
+    payload = {
+        "order_id": order_id,
+        "is_paid": is_paid
+    }
+
+    try:
+        response = requests.put(url, json=payload, timeout=5)
+        response.raise_for_status()
+        logger.debug(f"Order status sent to Store Manager: {payload}")
+        return response.json() if response.content else {"status": "ok"}
+    except requests.RequestException as error:
+        logger.error(f"Unable to call Store Manager PUT /orders at {url}: {error}")
+        return {"error": str(error)}
+    
